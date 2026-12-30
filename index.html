@@ -336,7 +336,7 @@
   <div class="foot">
     <span>© <span id="year"></span> OposiTAI · Web creada por</span>
     <a href="https://github.com/ATKLA" target="_blank" rel="noopener noreferrer" aria-label="ATKLA en GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span><span class="brace">{</span><span class="grad">ATKLA</span><span class="brace">}</span></span></a>
-    <button type="button" class="btn sm txt" data-act="data">Copia de seguridad</button>
+    <button type="button" class="btn sm txt" id="flagBtn" data-act="flags" hidden></button>
   </div>
 </footer>
 <script>
@@ -3327,12 +3327,14 @@ const QM=new Map(TAI.q.map(q=>[q.i,q]));
 /* qs[id] = [veces vista, aciertos, caja de repaso 0-5, fecha de repaso o 0, última bien 0/1] */
 let qs=load(QS_KEY,{}), tests=load(TEST_KEY,[]), run=load(RUN_KEY,null), paused=load("tai2026-paused",[]), flags=load(FLAG_KEY,{});
 let plan={...load(PLAN_KEY,{})};
-const okRun=r=>r&&Array.isArray(r.ids)&&r.ids.every(i=>QM.has(i));
+const okRun=r=>r&&Array.isArray(r.ids)&&r.ids.every(i=>QM.has(i));   // si el banco cambió y falta alguna pregunta, se descarta
 if(!okRun(run)) run=null; paused=Array.isArray(paused)?paused.filter(okRun):[];
+[run,...paused].filter(Boolean).forEach((r,i)=>{ r.id=r.id||Date.now()+i; if(!r.bl){ r.bl={}; if(r.mode==="e") r.ids.forEach((k,j)=>{ if(j<r.cur&&r.ans[k]==null) r.bl[k]=1; }); } });
+store(RUN_KEY,run); store("tai2026-paused",paused);
+const saveRun=()=>{ store(RUN_KEY,run); };
 const savePaused=()=>store("tai2026-paused",paused);
 /* el test abierto se aparta sin perderse; si no habías contestado nada, se descarta */
-function park(){ if(run&&Object.keys(run.ans).length) paused.unshift(run); paused=paused.slice(0,6); run=null; store(RUN_KEY,null); savePaused(); }
-//             // el banco cambió y falta alguna pregunta
+function park(){ if(run&&Object.keys(run.ans).length+Object.keys(run.bl).length) paused.unshift(run); paused=paused.slice(0,6); run=null; store(RUN_KEY,null); savePaused(); }
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const rich=s=>esc(s).replace(/```\w*\n?([\s\S]*?)```\n?/g,(_,c)=>`<pre>${c.replace(/\n$/,"")}</pre>`).replace(/`([^`\n]+)`/g,"<code>$1</code>");
@@ -3429,16 +3431,14 @@ function toggleRead(id){
   if(s.n){ const [p,a,l]=s.pv||[]; setPage(id,p||null,a||""); const z={...get(id)}; if(p&&l) z.log=l; z.pv=null; save(id,z); update(); return; }
   const pv=s.pag?[s.pag,s.apt,s.log]:null; mark(id,endOf(nt)); save(id,{...get(id),pv}); update();
 }
-/* hoja con la copia de seguridad y las preguntas marcadas como erróneas */
-function openData(){
-  const F=Object.keys(flags).filter(k=>QM.has(k)), d=$("#data");
-  d.innerHTML=`<header><h2 id="dataT" style="margin:0">Copia de seguridad</h2><p>El progreso se guarda en este navegador. Para pasarlo del ordenador al iPad, guarda la copia aquí y cárgala allí: sustituye lo que haya.</p></header>
-    <div class="bd"><div class="btns"><button class="btn pri" data-act="exp">Guardar copia</button><label class="btn">Cargar copia<input type="file" id="impF" accept="application/json,.json" class="sr"></label></div>
-    ${F.length?`<p style="margin:20px 0 10px">${F.length} ${F.length===1?"pregunta marcada":"preguntas marcadas"} como errónea${F.length===1?"":"s"}. Copia la lista y pásamela para corregirlas.</p><button class="btn sm" data-act="copyf">Copiar lista</button>`:""}</div>
+/* hoja con las preguntas marcadas como erróneas */
+function openFlags(){
+  const n=Object.keys(flags).filter(k=>QM.has(k)).length, d=$("#data");
+  d.innerHTML=`<header><h2 id="dataT" style="margin:0">Preguntas marcadas</h2><p>${n===1?"Hay 1 pregunta marcada como errónea. Copia la lista y pásamela para corregirla.":`Hay ${n} preguntas marcadas como erróneas. Copia la lista y pásamela para corregirlas.`}</p></header>
+    <div class="bd"><button class="btn sm" data-act="copyf">Copiar lista</button></div>
     <div class="ft"><span class="muted small">Banco del ${TAI.v?fmt(fromISO(TAI.v)):"—"}, ${nf(TAI.q.length)} preguntas</span><button type="button" class="btn" data-act="close">Cerrar</button></div>`;
   d.showModal();
 }
-
 function ask(title,text,yes,no="Cancelar"){
   return new Promise(res=>{ const d=$("#dlg"); $("#dlgT").textContent=title; $("#dlgP").textContent=text; $("#dlgY").textContent=yes; $("#dlgN").textContent=no;
     let ok=false; d.onclick=e=>{ const b=e.target.closest("[data-dlg]"); if(b){ ok=b.dataset.dlg==="y"; d.close(); } }; d.onclose=()=>res(ok); d.showModal(); });
@@ -3469,7 +3469,7 @@ function paintSim(){
   const start=(ref,t,pri,dis)=>`<button class="btn${pri?" pri":""}" data-act="sim" data-ref="${ref}"${dis?" disabled":""} aria-label="Empezar: ${t}">Empezar</button>`;
   const c=(t,p,ref,pri,dis)=>`<section class="card simc${pri?" main":""}"><div><h3>${t}</h3><p>${p}</p>${last(ref)?`<p class="lst">${last(ref)}</p>`:""}</div>${start(ref,t,pri,dis)}</section>`;
   $("#v-simulacros").innerHTML=`<div class="wrap v-body sv"><div class="sv-h"><h1 class="title">Simulacros<span class="dot" aria-hidden="true">.</span></h1><a class="btn sm" href="#inicio">Volver al temario</a></div>
-    <p class="muted">Con tiempo y sin corrección hasta el final. Cada error resta un tercio; en blanco no resta.</p>
+    <p class="muted">Con tiempo y sin corrección hasta el final. Cada acierto suma, cada error resta un tercio y en blanco no cuenta.</p>
     <h2>Completos</h2><div class="sims two">
     ${c("Examen completo",`80 preguntas de los cuatro bloques y un supuesto de 20 a elegir entre dos, 120 minutos.`,"mix",true)}
     ${c("Solo lo leído",rp?`${pn} preguntas de lo que llevas leído, ${Math.round(pn*1.2)} minutos.`:"Se activa cuando marques algo como leído.","read",false,!rp)}</div>
@@ -3515,20 +3515,20 @@ async function begin(o){
   const same=x=>x&&x.kind===o.kind&&x.ref===(o.ref||"")&&x.title===o.title&&Object.keys(x.ans).length;
   const old=same(run)?run:paused.find(same);
   if(old&&await ask("Lo tienes a medias",`Llevas ${Object.keys(old.ans).length} de ${old.ids.length} preguntas contestadas en «${old.title}».`,"Continuar","Empezar de nuevo")){ resume(old); return; }
-  if(old===run) run=null; else if(old) paused=paused.filter(x=>x!==old);
+  if(old){ if(run&&run.id===old.id) run=null; paused=paused.filter(x=>x.id!==old.id); }
   park();
   const real=o.ref==="2024"||o.ref==="2025", perm={};
   ids.forEach(i=>{ const q=QM.get(i); perm[i]=real||q.o.some(x=>FIXED.test(x))?[0,1,2,3]:shuffle([0,1,2,3]); });
   let at=0; const pt=parts.map(p=>{ const r={name:p[0],from:at,n:p[1].length,su:p[2]||null}; at+=p[1].length; return r; });
-  run={kind:o.kind,ref:o.ref||"",title:o.title,mode:o.mode,ids,perm,ans:{},mk:{},cur:0,parts:pt,sel:null,used:0,secs:o.secs||0};
-  lastResult=null; store(RUN_KEY,run); go("test"); if(view==="test") paintRun();
+  run={id:Date.now(),kind:o.kind,ref:o.ref||"",title:o.title,mode:o.mode,ids,perm,ans:{},bl:{},mk:{},cur:0,parts:pt,sel:null,used:0,secs:o.secs||0};
+  lastResult=null; saveRun(); go("test"); if(view==="test") paintRun();
 }
-function resume(r){ if(r!==run){ paused=paused.filter(x=>x!==r); park(); run=r; store(RUN_KEY,run); savePaused(); } lastResult=null; go("test"); }
+function resume(r){ if(!run||r.id!==run.id){ paused=paused.filter(x=>x.id!==r.id); park(); run=r; saveRun(); savePaused(); } lastResult=null; go("test"); }
 const partOf=i=>run.parts.find(p=>i>=p.from&&i<p.from+p.n);
 const clock=s=>{ s=Math.max(0,Math.round(s)); const h=Math.floor(s/3600), m=Math.floor(s/60)%60; return (h?h+":"+pad(m):m)+":"+pad(s%60); };
 function startTick(){
   clearInterval(tick2);
-  tick2=setInterval(()=>{ if(view!=="test"||!run||document.hidden) return; run.used++;
+  tick2=setInterval(()=>{ if(view!=="test"||!run||lastResult||document.hidden) return; run.used++;
     if(run.used%5===0) store(RUN_KEY,run);
     const c=$("#clock"); if(c){ const l=run.secs-run.used; c.textContent=clock(run.secs?l:run.used); c.classList.toggle("low",!!run.secs&&l<600); }
     if(run.secs&&run.used>=run.secs){ toast("Tiempo agotado"); finish(); } },1000);
@@ -3544,11 +3544,11 @@ function paintRun(focus){
   if(!run){ if(lastResult) paintResult(lastResult); else go("inicio"); return; }
   const r=run, i=r.cur, q=QM.get(r.ids[i]), p=partOf(i), a=r.ans[q.i], x=r.mode==="x", done=!x&&a!=null, su=supOf(q);
   const lock=p.su&&r.kind==="sim"&&r.sel!==p.su, last=i===r.ids.length-1;
-  const nAns=r.ids.filter(k=>r.ans[k]!=null).length;
+  const nAns=r.ids.filter(k=>r.ans[k]!=null).length, nPas=nAns+Object.keys(r.bl).length;
   el.innerHTML=`<div class="wrap v-body" style="padding-top:0"><div class="run">
-    <div class="run-h"><span class="tt3">${esc(r.title)}</span><span class="muted num-t">${i+1} de ${r.ids.length}</span><span class="clock" id="clock" role="timer" aria-label="Tiempo">${clock(r.secs?r.secs-r.used:r.used)}</span><button class="btn sm" data-act="end">${x?"Entregar":"Terminar"}</button><div class="pbar"><i style="width:${nAns/r.ids.length*100}%"></i></div></div>
+    <div class="run-h"><span class="tt3">${esc(r.title)}</span><span class="muted num-t">${i+1} de ${r.ids.length}</span><span class="clock" id="clock" role="timer" aria-label="Tiempo">${clock(r.secs?r.secs-r.used:r.used)}</span><button class="btn sm" data-act="end">${x?"Entregar":"Terminar"}</button><div class="pbar"><i style="width:${nPas/r.ids.length*100}%"></i></div></div>
     ${su?ctxHTML(su,ctxOpen):""}
-    <div class="q-meta">${p.name?`<b>${p.name} · ${i-p.from+1}</b>`:""}${x?"":`<span class="btag bx${q.b}">${temaName(q.b,q.t)}</span>${q.of?`<span class="oftag">Examen ${q.of}</span>`:""}`}</div>
+    <div class="q-meta">${p.name?`<b>${p.name} · ${i-p.from+1}</b>`:""}${x?"":`<span class="btag bx${q.b}">${temaName(q.b,q.t)}</span>${q.of?`<span class="oftag">Examen ${q.of}</span>`:""}${!done&&r.bl[q.i]?`<span class="muted">En blanco. Todavía puedes contestarla</span>`:""}`}</div>
     <div class="q-t" id="qt" tabindex="-1">${rich(q.q)}</div>
     ${lock?`<div class="exp"><div class="h">${r.sel?"Has elegido el otro supuesto":"Elige un supuesto"}</div>En el examen se contesta solo uno de los dos. Mira los dos enunciados antes de decidir.<div class="btns" style="margin-top:12px"><button class="btn pri" data-act="sel" data-ref="${p.su}">Contestar ${p.name}</button></div></div>`:""}
     <ol class="ops">${r.perm[q.i].map((k,j)=>{ const c=done?(k===q.a?" good":k===a?" badd":""):a===k?" sel":"";
@@ -3556,7 +3556,7 @@ function paintRun(focus){
     ${done?`<div class="exp" role="status"><div class="h ${a===q.a?"g":"b"}">${a===q.a?"Correcta":"Incorrecta"}</div>${rich(q.e)}${refHTML(q)}<div class="btns" style="margin-top:6px"><button class="btn sm txt" style="padding:0" data-act="flag" data-ref="${q.i}">${flags[q.i]?"Marcada como dudosa":"Esta pregunta parece errónea"}</button></div></div>`:""}
     <div class="run-f"><button class="btn" data-act="prev"${i?"":" disabled"}>Anterior</button>
       ${x?`<button class="btn" data-act="mark" aria-pressed="${!!r.mk[q.i]}">${r.mk[q.i]?"Quitar duda":"Marcar duda"}</button><button class="btn" data-act="clear"${a==null?" disabled":""}>Dejar en blanco</button>`:""}
-      <button class="btn${done||x?" pri":""}" data-act="nextq">${last?(x?"Entregar":"Ver resultado"):done||x?"Siguiente":"Saltar"}</button></div>
+      <button class="btn${done||x?" pri":""}" data-act="nextq">${!x&&!done?"Dejar en blanco":last?(x?"Entregar":"Ver resultado"):"Siguiente"}</button></div>
     ${x?`<details class="map"${mapOpen?" open":""}><summary>Todas las preguntas: ${nAns} contestadas</summary>${r.parts.map(pp=>`${pp.name?`<h3>${pp.name}${pp.su&&r.sel===pp.su?" (elegido)":""}</h3>`:""}<div class="g">${r.ids.slice(pp.from,pp.from+pp.n).map((k,j)=>`<button data-jump="${pp.from+j}" class="${r.ans[k]!=null?"an":""}${r.mk[k]?" mk":""}"${pp.from+j===i?' aria-current="true"':""} aria-label="Pregunta ${j+1}${r.ans[k]!=null?", contestada":""}${r.mk[k]?", con duda":""}">${j+1}</button>`).join("")}</div>`).join("")}</details>`:""}
   </div></div>`;
   if(focus){ $("#qt").focus({preventScroll:true}); scrollTo(0,0); }
@@ -3564,19 +3564,21 @@ function paintRun(focus){
 }
 let mapOpen=false;
 document.addEventListener("toggle",e=>{ if(e.target.matches(".map")) mapOpen=e.target.open; if(e.target.matches("#v-test .ctx")) ctxOpen=e.target.open; },true);
-function move(n){ if(n<0) return; if(n>=run.ids.length){ endRun(); return; } run.cur=n; store(RUN_KEY,run); paintRun(true); }
+/* en un test con corrección, pasar una pregunta sin contestar la deja en blanco */
+function move(n){ if(n<0) return; const k=run.ids[run.cur]; if(run.mode==="e"&&n>run.cur&&run.ans[k]==null) run.bl[k]=1;
+  if(n>=run.ids.length){ endRun(); return; } run.cur=n; saveRun(); paintRun(true); }
 function answer(k){
   const q=QM.get(run.ids[run.cur]), p=partOf(run.cur);
   if(p.su&&run.kind==="sim"&&run.sel!==p.su) return;
-  if(run.mode==="e"){ if(run.ans[q.i]!=null) return; run.ans[q.i]=k; grade(q.i,k===q.a); }
+  if(run.mode==="e"){ if(run.ans[q.i]!=null) return; run.ans[q.i]=k; delete run.bl[q.i]; grade(q.i,k===q.a); }
   else run.ans[q.i]=k;
-  store(RUN_KEY,run); const y=scrollY; paintRun(); scrollTo(0,y);
+  saveRun(); const y=scrollY; paintRun(); scrollTo(0,y);
   if(run.mode==="e") { $('[data-act="nextq"]').focus({preventScroll:true}); $("#v-test .exp").scrollIntoView({block:"nearest"}); } else { const b=$(`[data-op="${k}"]`); if(b) b.focus({preventScroll:true}); }
 }
 async function endRun(){
-  const r=run, count=r.ids.filter((k,i)=>{ const p=partOf(i); return !(p.su&&r.kind==="sim"&&r.sel!==p.su); }), left=count.filter(k=>r.ans[k]==null).length;
+  const r=run, count=r.ids.filter((k,i)=>{ const p=partOf(i); return !(p.su&&r.kind==="sim"&&r.sel!==p.su); }), left=count.filter(k=>r.ans[k]==null&&!r.bl[k]).length, bl=Object.keys(r.bl).length;
   const noSel=r.kind==="sim"&&r.parts.some(p=>p.su)&&!r.sel;
-  if(left||noSel){ const t=noSel?"No has elegido supuesto: la segunda parte contará como no presentada.":r.mode==="x"?`Dejas ${left} en blanco. No restan, pero pasarán al repaso.`:`Quedan ${left} sin contestar. El resultado cuenta solo las contestadas.`;
+  if(left||noSel){ const t=noSel?"No has elegido supuesto: la segunda parte contará como no presentada.":r.mode==="x"?`Dejas ${left} en blanco: ni suman ni restan.`:`${left===1?"Queda 1 pregunta por ver, que no se tiene":`Quedan ${left} preguntas por ver, que no se tienen`} en cuenta.${bl?` Has dejado ${bl} en blanco: ni suman ni restan.`:""}`;
     if(!(await ask(r.mode==="x"?"¿Entregar ya?":"¿Terminar ya?",t,r.mode==="x"?"Entregar":"Terminar","Seguir"))) return; }
   finish();
 }
@@ -3586,21 +3588,20 @@ function tally(ids,ans,max){
 }
 function finish(){
   const r=run; if(!r) return; clearInterval(tick2);
-  let ids=r.ids; if(r.mode==="e") ids=ids.filter(k=>r.ans[k]!=null);
-  const res={ts:Date.now(),kind:r.kind,ref:r.ref,title:r.title,used:r.used};
+  let ids=r.ids; if(r.mode==="e") ids=ids.filter(k=>r.ans[k]!=null||r.bl[k]);   // las que no has llegado a ver no cuentan
+  const res={ts:Date.now(),rid:r.id,kind:r.kind,ref:r.ref,title:r.title,used:r.used};
   if(r.kind==="sim"){
     const p1=r.parts[0], s=r.parts.find(p=>p.su&&p.su===r.sel);
     const a=r.ids.slice(p1.from,p1.from+p1.n), b=s?r.ids.slice(s.from,s.from+s.n):[];
     res.p1=tally(a,r.ans,50); if(r.parts.some(p=>p.su)){ res.p2=tally(b,r.ans,50); res.sups=r.parts.filter(p=>p.su).map(p=>p.su); }
     ids=[...a,...b];
   }
-  if(r.mode==="x") ids.forEach(k=>grade(k,r.ans[k]===QM.get(k).a));
+  if(r.mode==="x") ids.forEach(k=>{ if(r.ans[k]!=null) grade(k,r.ans[k]===QM.get(k).a); });   // en blanco: no se anota nada
   run=null; store(RUN_KEY,null);
   if(!ids.length){ go("inicio"); return; }
   Object.assign(res,tally(ids,r.ans,10)); res.ids=ids; res.ans=ids.map(k=>r.ans[k]??-1);
   tests.push(res);
-  if(tests.length>60) tests.slice(0,-60).forEach(t=>{ if(t.kind!=="sim"){ delete t.ids; delete t.ans; } });
-  store(TEST_KEY,tests); lastResult=res; update();
+  trimTests(tests); store(TEST_KEY,tests); lastResult=res; update();
   if(view!=="test") go("test"); else paintRun(); scrollTo(0,0);
   if(res.pts>=8&&res.n>=10) confetti();
 }
@@ -3608,36 +3609,37 @@ let rvAll=false;
 function paintResult(t){
   const el=$("#v-test"), sim=t.kind==="sim";
   const rows=(t.ids||[]).map((k,i)=>({q:QM.get(k),a:t.ans[i]})).filter(x=>x.q);
-  const bad=rows.filter(x=>x.a!==x.q.a), by={};
-  rows.forEach(x=>{ const k=x.q.b+"-"+x.q.t; (by[k]=by[k]||{q:x.q,n:0,ok:0}).n++; if(x.a===x.q.a) by[k].ok++; });
-  const L=Object.values(by).sort((a,b)=>a.ok/a.n-b.ok/b.n);
+  const bad=rows.filter(x=>x.a>=0&&x.a!==x.q.a), blank=rows.filter(x=>x.a<0), by={};
+  rows.forEach(x=>{ const k=x.q.b+"-"+x.q.t; (by[k]=by[k]||{q:x.q,n:0,ok:0,bl:0}); if(x.a<0) by[k].bl++; else{ by[k].n++; if(x.a===x.q.a) by[k].ok++; } });
+  const L=Object.values(by).sort((a,b)=>(a.n?a.ok/a.n:2)-(b.n?b.ok/b.n:2));
   let verd="";
   if(sim&&t.p1){ const min=t.p1.n*.3, ok1=t.p1.dir>=min, min2=t.p2&&t.p2.n*.3;
     verd=!ok1?`<p class="verd b">Primera parte por debajo del mínimo: ${dec(t.p1.dir)} aciertos netos y hacen falta ${dec(min,min%1?1:0)}.${t.p2?" En el examen real no se corregiría la segunda.":""}</p>`
       :t.p2?(t.p2.n&&t.p2.dir>=min2?`<p class="verd g">Superas el mínimo en las dos partes. En la última convocatoria el corte fue 24 netos en la primera y 9,67 en la segunda; tú tienes ${dec(t.p1.dir)} y ${dec(t.p2.dir)}.</p>`:`<p class="verd b">${t.p2.n?`Segunda parte por debajo del mínimo: ${dec(t.p2.dir)} netos y hacen falta ${dec(min2,min2%1?1:0)}.`:"Segunda parte sin presentar."}</p>`)
       :`<p class="verd g">Superas el 30 % mínimo de esta parte con ${dec(t.p1.dir)} aciertos netos.</p>`; }
-  const show=rvAll?rows:bad, back=sim?"simulacros":"inicio";
+  const card=({q,a})=>`<article class="rv"><div class="q-meta" style="margin:0 0 6px"><span class="btag bx${q.b}">${temaName(q.b,q.t)}</span>${q.of?`<span class="oftag">Examen ${q.of}</span>`:""}</div><div class="q">${rich(q.q)}</div>
+      ${a===q.a?"":a<0?`<p class="muted">En blanco</p>`:`<p><span class="b">Tu respuesta:</span> ${rich(q.o[a])}</p>`}<p><span class="g">Correcta:</span> ${rich(q.o[q.a])}</p><p class="k">${rich(q.e)}</p>${q.r?`<p class="k">Repasa «${esc(q.r)}», pág. ${q.p}</p>`:""}</article>`;
+  const back=sim?"simulacros":"inicio";
   el.innerHTML=`<div class="v-band"><div class="wrap v-head"><div><h1>Resultado</h1><p>${esc(t.title)}, en ${clock(t.used)}.</p></div><div class="btns">${bad.length?`<button class="btn" data-act="again" data-ref="${t.ts}">Repetir los fallos</button>`:""}<button class="btn pri" data-go="${back}">${sim?"Volver a Simulacros":"Volver al temario"}</button></div></div></div>
   <div class="wrap v-body"><div class="score">
     ${sim&&t.p1?`<div><small>Primera parte</small><b>${dec(t.p1.pts)}</b> <span>de 50</span></div>${t.p2?`<div><small>Segunda parte</small><b>${dec(t.p2.pts)}</b> <span>de 50</span></div>`:""}`:`<div><small>Nota</small><b>${dec(t.pts,1)}</b> <span>de 10</span></div>`}
-    <div><small>Aciertos</small><b>${t.ok}</b> <span>de ${t.n}</span></div><div><small>Errores</small><b>${t.ko}</b> <span>restan ${dec(t.ko/3)}</span></div><div><small>En blanco</small><b>${t.bl}</b></div></div>${verd}
-    ${L.length>1?`<h2>Por tema</h2><div class="tblw"><table><tbody>${L.map(x=>`<tr class="bx${x.q.b}"><td><b>${temaName(x.q.b,x.q.t)}</b><span class="bar"><i style="width:${pct(x.ok,x.n)}%"></i></span></td><td class="r">${x.ok} de ${x.n}</td></tr>`).join("")}</tbody></table></div>`:""}
-    ${rows.length?`<h2>${rvAll?"Todas las preguntas":bad.length?`Lo que has fallado (${bad.length})`:"Sin fallos"}</h2><button class="btn sm" data-act="rvall">${rvAll?"Ver solo los fallos":"Ver todas"}</button>
-    <div style="margin-top:10px">${show.map(({q,a})=>`<article class="rv"><div class="q-meta" style="margin:0 0 6px"><span class="btag bx${q.b}">${temaName(q.b,q.t)}</span>${q.of?`<span class="oftag">Examen ${q.of}</span>`:""}</div><div class="q">${rich(q.q)}</div>
-      ${a===q.a?"":`<p><span class="b">${a<0?"En blanco":"Tu respuesta:"}</span> ${a<0?"":rich(q.o[a])}</p>`}<p><span class="g">Correcta:</span> ${rich(q.o[q.a])}</p><p class="k">${rich(q.e)}</p>${q.r?`<p class="k">Repasa «${esc(q.r)}», pág. ${q.p}</p>`:""}</article>`).join("")}</div>`:""}
+    <div><small>Aciertos</small><b>${t.ok}</b> <span>de ${t.n}</span></div><div><small>Errores</small><b>${t.ko}</b> <span>restan ${dec(t.ko/3)}</span></div><div><small>En blanco</small><b>${t.bl}</b> <span>no restan</span></div></div>${verd}
+    ${L.length>1?`<h2>Por tema</h2><div class="tblw"><table><tbody>${L.map(x=>`<tr class="bx${x.q.b}"><td><b>${temaName(x.q.b,x.q.t)}</b><span class="bar"><i style="width:${pct(x.ok,x.n)}%"></i></span></td><td class="r">${x.n?`${x.ok} de ${x.n}`:"—"}${x.bl?`<br><span class="muted small">${x.bl} en blanco</span>`:""}</td></tr>`).join("")}</tbody></table></div>`:""}
+    ${rows.length?`<h2>${rvAll?"Todas las preguntas":bad.length?`Lo que has fallado (${bad.length})`:"Sin fallos"}</h2><button class="btn sm" data-act="rvall">${rvAll?"Ver solo fallos y en blanco":"Ver todas"}</button>
+    <div style="margin-top:10px">${(rvAll?rows:bad).map(card).join("")}</div>${!rvAll&&blank.length?`<h2>En blanco (${blank.length})</h2><p class="muted">Ni suman, ni restan, ni pasan al repaso.</p><div style="margin-top:10px">${blank.map(card).join("")}</div>`:""}`:""}
   </div>`;
 }
 
-function exportAll(){
-  const o={app:"OposiTAI",date:isoToday(),data:{}}; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith("tai2026-")) o.data[k]=localStorage.getItem(k); }
-  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"})); a.download=`OposiTAI-copia-${o.date}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-}
-async function importAll(file){
-  let o; try{ o=JSON.parse(await file.text()); }catch(e){}
-  if(!o||o.app!=="OposiTAI"||!o.data){ toast("Ese archivo no es una copia de OposiTAI"); return; }
-  if(!(await ask("Cargar esta copia",`Es del ${fmt(fromISO(o.date))}. Sustituye todo el progreso de este navegador.`,"Cargar"))) return;
-  Object.keys(localStorage).filter(k=>k.startsWith("tai2026-")).forEach(k=>localStorage.removeItem(k));
-  Object.entries(o.data).forEach(([k,v])=>{ if(k.startsWith("tai2026-")&&typeof v==="string") localStorage.setItem(k,v); }); location.reload();
+/* de los tests antiguos se guarda solo el resultado, no las respuestas */
+function trimTests(t){ if(t.length>60) t.slice(0,-60).forEach(x=>{ if(x.kind!=="sim"){ delete x.ids; delete x.ans; } }); return t; }
+/* botón del pie: solo aparece si hay preguntas marcadas como erróneas */
+function paintFlags(){ const n=Object.keys(flags).filter(k=>QM.has(k)).length, f=$("#flagBtn"); f.hidden=!n; f.textContent=`Preguntas marcadas (${n})`; }
+
+/* Hasta el 30/12/2026 los simulacros anotaban las preguntas en blanco como fallos: se corrige una vez con el historial */
+if(!load("tai2026-fixbl",false)){
+  const n={}; tests.forEach(t=>{ if(t.kind==="sim"&&t.ids) t.ids.forEach((k,i)=>{ if(t.ans[i]===-1) n[k]=(n[k]||0)+1; }); });
+  Object.entries(n).forEach(([k,c])=>{ const s=qs[k]; if(!s) return; s[0]-=c; if(s[0]<=0) delete qs[k]; else if(s[1]>=s[0]) qs[k]=[s[0],s[0],0,0,1]; });
+  store(QS_KEY,qs); store("tai2026-fixbl",true);
 }
 
 /* ================= EVENTOS ================= */
@@ -3651,42 +3653,37 @@ document.addEventListener("click",async e=>{
     case "rep": begin({kind:"rep",ref:"",title:"Repaso de fallos",mode:"e",qs:shuffle(dueList().slice(0,30))}); break;
     case "tema": { const m=ref.split("-"), s=get(ref), part=readOf(ref), half=s.pag&&!s.n&&part.length>=8;
       quiz("tema",ref,`${temaName(m[0][1],m[1])}${half?`, hasta la pág. ${s.pag-1}`:""}`,half?part:poolTema(ref)); break; }
-    case "data": openData(); break;
+    case "flags": openFlags(); break;
     case "close": b.closest("dialog").close(); break;
     case "blk": quiz("blk",ref,`Bloque ${ROMAN[ref[1]]}`,poolBlk(ref)); break;
     case "sup": begin({kind:"sup",ref,title:TAI.sup[ref].tit,mode:"e",qs:supQs(ref)}); break;
     case "sim": startSim(ref); break;
     case "prev": move(run.cur-1); break;
     case "nextq": move(run.cur+1); break;
-    case "mark": { const k=run.ids[run.cur]; run.mk[k]?delete run.mk[k]:run.mk[k]=1; store(RUN_KEY,run); const y=scrollY; paintRun(); scrollTo(0,y); $('[data-act="mark"]').focus({preventScroll:true}); break; }
-    case "clear": { delete run.ans[run.ids[run.cur]]; store(RUN_KEY,run); const y=scrollY; paintRun(); scrollTo(0,y); break; }
-    case "sel": run.sel=ref; store(RUN_KEY,run); paintRun(true); break;
+    case "mark": { const k=run.ids[run.cur]; run.mk[k]?delete run.mk[k]:run.mk[k]=1; saveRun(); const y=scrollY; paintRun(); scrollTo(0,y); $('[data-act="mark"]').focus({preventScroll:true}); break; }
+    case "clear": { delete run.ans[run.ids[run.cur]]; saveRun(); const y=scrollY; paintRun(); scrollTo(0,y); break; }
+    case "sel": run.sel=ref; saveRun(); paintRun(true); break;
     case "end": endRun(); break;
     case "resume": resume([run,...paused].filter(Boolean)[+ref]); break;
-    case "drop": { const r=[run,...paused].filter(Boolean)[+ref]; if(await ask("Descartar test",`Se pierde lo contestado en «${r.title}».`,"Descartar")){ if(r===run){ run=null; store(RUN_KEY,null); } else{ paused=paused.filter(x=>x!==r); savePaused(); } paint(); } break; }
-    case "flag": flags[ref]?delete flags[ref]:flags[ref]=isoToday(); store(FLAG_KEY,flags); { const y=scrollY; paint(); scrollTo(0,y); } if(flags[ref]) toast("Apuntada. La lista está en Copia de seguridad, al pie"); break;
+    case "drop": { const r=[run,...paused].filter(Boolean)[+ref]; if(await ask("Descartar test",`Se pierde lo contestado en «${r.title}».`,"Descartar")){ if(run&&r.id===run.id){ run=null; store(RUN_KEY,null); } else{ paused=paused.filter(x=>x.id!==r.id); savePaused(); } paint(); } break; }
+    case "flag": flags[ref]?delete flags[ref]:flags[ref]=isoToday(); store(FLAG_KEY,flags); paintFlags(); { const y=scrollY; paint(); scrollTo(0,y); } if(flags[ref]) toast("Apuntada. La lista está al pie de la página"); break;
     case "copyf": { const t=Object.keys(flags).filter(k=>QM.has(k)).map(k=>`${k}: ${QM.get(k).q}`).join("\n\n"); try{ await navigator.clipboard.writeText(t); toast("Lista copiada"); }catch(_){ toast("No se ha podido copiar"); } break; }
     case "see": lastResult=tests.find(t=>t.ts===+ref); rvAll=false; if(run) { const r=run; run=null; go("test"); if(view==="test") paintRun(); run=r; } else go("test"); break;
-    case "again": { const t=tests.find(x=>x.ts===+ref); begin({kind:"rep",ref:"",title:"Fallos de "+t.title,mode:"e",qs:shuffle(t.ids.filter((k,i)=>QM.has(k)&&t.ans[i]!==QM.get(k).a).map(k=>QM.get(k)))}); break; }
+    case "again": { const t=tests.find(x=>x.ts===+ref); begin({kind:"rep",ref:"",title:"Fallos de "+t.title,mode:"e",qs:shuffle(t.ids.filter((k,i)=>QM.has(k)&&t.ans[i]>=0&&t.ans[i]!==QM.get(k).a).map(k=>QM.get(k)))}); break; }
     case "rvall": rvAll=!rvAll; { const y=scrollY; paintResult(lastResult); scrollTo(0,y); } break;
-    case "exp": exportAll(); break;
   }
 });
-document.addEventListener("change",e=>{
-  const t=e.target;
-  if(t.id==="impF"&&t.files[0]){ importAll(t.files[0]); t.value=""; return; }
-});
 document.addEventListener("keydown",e=>{
-  if(view!=="test"||!run||e.ctrlKey||e.metaKey||e.altKey||document.querySelector("dialog[open]")||e.target.matches("input,select,textarea,summary")) return;
+  if(view!=="test"||!run||lastResult||e.ctrlKey||e.metaKey||e.altKey||document.querySelector("dialog[open]")||e.target.matches("input,select,textarea,summary")) return;
   const i="1234".indexOf(e.key)>=0?+e.key-1:"abcd".indexOf(e.key.toLowerCase());
   if(e.key.length===1&&i>=0){ e.preventDefault(); answer(run.perm[run.ids[run.cur]][i]); }
   else if(e.key==="ArrowRight"){ e.preventDefault(); move(run.cur+1); } else if(e.key==="ArrowLeft"){ e.preventDefault(); move(run.cur-1); }
 });
 addEventListener("pagehide",()=>{ if(run) store(RUN_KEY,run); });
 addEventListener("storage",e=>{ if(![QS_KEY,TEST_KEY,PLAN_KEY,FLAG_KEY,KEY,ORDER_KEY].includes(e.key)) return;
-  qs=load(QS_KEY,{}); tests=load(TEST_KEY,[]); flags=load(FLAG_KEY,{}); plan={...load(PLAN_KEY,{})}; if(view==="simulacros") paint(); });
+  qs=load(QS_KEY,{}); tests=load(TEST_KEY,[]); flags=load(FLAG_KEY,{}); plan={...load(PLAN_KEY,{})}; paintFlags(); if(view==="simulacros") paint(); });
 paintDate(); renderTabs(); renderPanel();
-setNavH(); route();
+setNavH(); route(); paintFlags();
 if(document.fonts) document.fonts.ready.then(setNavH);
 </script>
 </body>

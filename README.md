@@ -18,11 +18,13 @@ En cada tema:
 - **Por dónde vas**: marcapáginas manual para temas a medias. Se toca el apartado o se escribe la página del PDF; la barra y el progreso se calculan solos.
 - **Clase**: visto en la academia.
 - **Ficha**: tengo la ficha de la academia.
-- **Test**: 20 preguntas con corrección al momento. Si el tema está a medias, solo de las páginas leídas. Primero salen las que no has visto.
+- **Test**: 20 preguntas con corrección al momento. Si el tema está a medias, solo de las páginas leídas. Primero salen las que no has visto. «Dejar en blanco» pasa la pregunta sin contestarla.
 
 Cada pregunta fallada vuelve a 1, 3, 7, 16 y 35 días; el aviso de repaso aparece en la portada. Los temas se reordenan arrastrando.
 
-**Simulacros.** Completo (120 minutos, 80 preguntas y un supuesto de 20 a elegir entre dos), solo de lo leído, por bloque (40 preguntas, 48 minutos) y los exámenes oficiales de 2025 y 2024. Cada error resta un tercio; mínimo del 30 % por parte.
+**Simulacros.** Completo (120 minutos, 80 preguntas y un supuesto de 20 a elegir entre dos), solo de lo leído, por bloque (40 preguntas, 48 minutos) y los exámenes oficiales de 2025 y 2024. Mínimo del 30 % por parte.
+
+**Corrección**, igual en tests, supuestos y simulacros: cada acierto suma, cada error resta un tercio y en blanco no cuenta. Lo que dejas en blanco no pasa al repaso ni baja tu porcentaje de acierto; en el resultado sale aparte.
 
 Un test o simulacro a medias se guarda solo y se retoma desde la portada. Teclado: `a`-`d` o `1`-`4` para contestar, flechas para moverse.
 
@@ -49,7 +51,7 @@ Se puede abrir `index.html` directamente o publicarlo con GitHub Pages (*Setting
 
 ## Datos
 
-No hay backend: todo está en `localStorage`, propio de cada navegador. Para pasar el progreso de un dispositivo a otro, *Copia de seguridad*, al pie de la página.
+No hay backend: todo está en `localStorage`. Se conserva al cerrar o recargar la página, pero cada navegador tiene el suyo: lo del iPad no pasa al Mac. Borrar los datos del sitio borra el progreso.
 
 | Clave | Contenido |
 | --- | --- |
